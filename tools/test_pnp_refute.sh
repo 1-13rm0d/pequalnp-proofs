@@ -74,7 +74,7 @@ has "GET /next?handle=tester&value=1&model=unknown&gap=L-x-3&kind=refute&have=pr
 F="$R/lean/PEqualNP/Outside/L_x_3_not.lean"
 [ "$(cat "$F")" = "$(printf 'import Mathlib\nimport PEqualNP.Gct.Defs\n\ntheorem PEqualNP.Outside.L_x_3_not : ¬ (∃ k : Nat,  k = 3 ∧\n  (k + 0) = 3) := by\n  sorry')" ] || { cat "$F"; fail "not3: the skeleton is not ¬ (<statement>)"; }
 [ -f "$R/.pnp/L-x-3-not.json" ] || fail "not3: no state for L-x-3-not"
-has "REFUTE     prove the NEGATION of L-x-3: the file states ¬ (its statement); change nothing in it" "$t/out" not3
+has "REFUTE     prove the NEGATION of L-x-3: the file states ¬ (its statement); change nothing in the statement" "$t/out" not3
 has "FILE       lean/PEqualNP/Outside/L_x_3_not.lean (skeleton written; replace \`sorry\`, change nothing in the statement)" "$t/out" not3
 python3 -I -c 'import sys; p=sys.argv[1]; s=open(p,encoding="utf-8").read(); open(p,"w",encoding="utf-8").write(s.replace("by\n  sorry", "by\n  omega"))' "$F"
 pnp check L-x-3-not; [ "$rc" = 0 ] || fail "not3: check exit $rc"
@@ -93,7 +93,7 @@ fresh twin1; routes twin1 lease-twin 2099-01-01T00:00:00Z
 pnp refute L-x-1; [ "$rc" = 0 ] || fail "twin1: refute exit $rc"
 F="$R/lean/PEqualNP/Outside/L_x_2.lean"
 [ "$(cat "$F")" = "$(printf 'import Mathlib\n\ntheorem PEqualNP.Outside.L_x_2 : (¬ (∀ n : Nat,\n  n = n)) := by\n  sorry')" ] || { cat "$F"; fail "twin1: the twin is not written as listed"; }
-has "REFUTE     this twin is the negation of L-x-1 as listed: prove its statement as written" "$t/out" twin1
+has "REFUTE     this unit is listed as the twin of L-x-1 (its refutation): prove its statement as written" "$t/out" twin1
 python3 -I -c 'import sys; p=sys.argv[1]; s=open(p,encoding="utf-8").read(); open(p,"w",encoding="utf-8").write(s.replace("by\n  sorry", "by\n  omega"))' "$F"
 pnp check L-x-2; [ "$rc" = 0 ] || fail "twin1: check exit $rc"
 pnp submit L-x-2; [ "$rc" = 0 ] || fail "twin1: submit exit $rc"

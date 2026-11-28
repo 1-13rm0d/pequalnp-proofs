@@ -9,10 +9,11 @@
 #                                      On a VALUE unit it prints the template and writes nothing yet.
 #                                      --unit <id> takes that exact unit if the desk leases it to you; otherwise it
 #                                      prints the desk's reason, leases nothing, writes nothing, and exits non-zero
-#   tools/pnp.sh refute <unit>         take the REFUTATION of a unit whose statement you hold to be false: the desk
-#                                      leases its twin (written as listed) or its negation <unit>-not (written as
-#                                      ¬ (<statement>)); check and submit then take the id it prints. Holding a
-#                                      counterexample, never release the unit as statement_seems_false: refute it
+#   tools/pnp.sh refute <unit>         ask the desk for the refutation of a unit. When refutations are open, it can
+#                                      lease the unit's twin if one is listed (its file written as listed), else
+#                                      <unit>-not (its file states ¬ (<statement>)); check and submit then take the id
+#                                      printed. When refutations are open and you can prove the negation, refute the
+#                                      unit rather than releasing it as statement_seems_false
 #   tools/pnp.sh value <unit> <k>      a value unit: write the file for k (0 to value_max), the least k for which
 #                                      the statement holds; check and submit then work on that file
 #   tools/pnp.sh beat <unit>           keep the lease alive: every 5 minutes while you work; stop at a 410
@@ -302,8 +303,8 @@ if not os.path.exists(full):
     with open(full, "w", encoding="utf-8", newline="\n") as f:
         f.write("import Mathlib\n" + "".join("import %s\n" % m for m in imports) + "\ntheorem %s : %s(%s) := by\n  sorry\n" % (module, "¬ " if neg else "", g["statement"]))
 print("UNIT      ", gid, "-", clean(g.get("title", "")))
-if neg: print("REFUTE     prove the NEGATION of %s: the file states ¬ (its statement); change nothing in it" % (g.get("negation_of") if mnot else gid))
-elif terms.get("kind") == "refute": print("REFUTE     this twin is the negation of %s as listed: prove its statement as written" % clean(terms.get("negation_of") or ""))
+if neg: print("REFUTE     prove the NEGATION of %s: the file states ¬ (its statement); change nothing in the statement" % (g.get("negation_of") if mnot else gid))
+elif terms.get("kind") == "refute": print("REFUTE     this unit is listed as the twin of %s (its refutation): prove its statement as written" % clean(terms.get("negation_of") or ""))
 if ref and d.get("note"): print("DESK      ", clean(d["note"]))
 if d.get("task") == "explore" and isinstance(d.get("direction"), dict):
     print("EXPLORE   ", clean(d["direction"].get("name", "")), "|", clean(d["direction"].get("plain", "")))
@@ -958,6 +959,6 @@ release)
   curl -sS -X POST "$DESK/release?$q"
   ;;
 *)
-  sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'
   ;;
 esac
