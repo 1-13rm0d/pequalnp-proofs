@@ -9,6 +9,10 @@
 #                                      On a VALUE unit it prints the template and writes nothing yet.
 #                                      --unit <id> takes that exact unit if the desk leases it to you; otherwise it
 #                                      prints the desk's reason, leases nothing, writes nothing, and exits non-zero
+#   tools/pnp.sh refute <unit>         take the REFUTATION of a unit whose statement you hold to be false: the desk
+#                                      leases its twin (written as listed) or its negation <unit>-not (written as
+#                                      ¬ (<statement>)); check and submit then take the id it prints. Holding a
+#                                      counterexample, never release the unit as statement_seems_false: refute it
 #   tools/pnp.sh value <unit> <k>      a value unit: write the file for k (0 to value_max), the least k for which
 #                                      the statement holds; check and submit then work on that file
 #   tools/pnp.sh beat <unit>           keep the lease alive: every 5 minutes while you work; stop at a 410
@@ -245,14 +249,15 @@ state, root = sys.argv[1], sys.argv[2]
 d = json.load(open(os.path.join(state, ".last.json"), encoding="utf-8"))
 g = d.get("gap")
 want = os.environ.get("PNP_WANT_UNIT", "")  # next --unit <id>: that exact unit or nothing
+ref = os.environ.get("PNP_REFUTE_OF", "")  # refute <unit>: the refutation of that unit or nothing
 if not g:
     # A plain empty answer names when to ask again (retry_after_s, a whole number of seconds from 1 to 3600): it is said
-    # in our own words with that number only. An exact-unit take is answered as before.
+    # in our own words with that number only. An exact-unit take or a refutation is answered as before.
     wait = d.get("retry_after_s")
-    if not want and type(wait) is int and 1 <= wait <= 3600:
+    if not (want or ref) and type(wait) is int and 1 <= wait <= 3600:
         if d.get("note") or d.get("error"): print(clean(d.get("note") or d.get("error")))
         print("no unit right now; ask again in about %d seconds" % wait); sys.exit(0)
-    print(("not leased: " if want else "") + clean(d.get("note") or d.get("error") or "no unit right now; ask again in a few minutes")); sys.exit(4 if want else 0)
+    print(("not leased: " if want or ref else "") + clean(d.get("note") or d.get("error") or "no unit right now; ask again in a few minutes")); sys.exit(4 if want or ref else 0)
 if want and (not isinstance(g, dict) or g.get("id") != want):
     print("not leased: the desk answered another unit than %s; nothing was written" % want, file=sys.stderr); sys.exit(4)
 if g.get("kind") == "value":
@@ -275,7 +280,17 @@ if g.get("kind") == "value":
     for x in g.get("dead") or []: print("FAILED    ", clean(x))
     terms_and_lease(d, gid); sys.exit(0)
 gid, path, module = g["id"], g["file"], g["module"]
-if not re.fullmatch(r"L-[a-z]+-\d+", gid) or not re.fullmatch(r"lean/PEqualNP/Outside/[A-Za-z0-9_]+\.lean", path) or not re.fullmatch(r"PEqualNP\.Outside\.[A-Za-z0-9_]+", module):
+# A REFUTATION (the desk's refutation path). A unit of kind refute is judged by the checker against the NEGATION of
+# its statement, so its skeleton states ¬ (<statement>): above all the derived <P>-not of a unit P, which carries P's
+# statement byte for byte, negation_of P and the file L_<P>_not.lean. A twin is a unit of its own whose statement is
+# already the negation (no kind): written as listed, like any unit. refute <unit> takes only an answer that is a
+# refutation of that unit: its <unit>-not, the unit itself, or a lease whose terms name it as negation_of.
+neg = g.get("kind") == "refute"
+terms = (d.get("lease") or {}).get("terms") or {}
+mnot = re.fullmatch(r"(L-[a-z]+-\d+)-not", gid)
+id_ok = re.fullmatch(r"L-[a-z]+-\d+", gid) or (mnot and neg and g.get("negation_of") == mnot.group(1) and path.endswith("_not.lean"))
+ref_ok = not ref or ((neg or terms.get("kind") == "refute") and (gid in (ref, ref + "-not") or terms.get("negation_of") == ref))
+if not id_ok or not ref_ok or not re.fullmatch(r"lean/PEqualNP/Outside/[A-Za-z0-9_]+\.lean", path) or module != "PEqualNP.Outside." + os.path.basename(path)[:-5]:
     print("the desk's answer has an unexpected shape; not writing anything", file=sys.stderr); sys.exit(1)
 json.dump(d, open(os.path.join(state, gid + ".json"), "w", encoding="utf-8"), indent=1)
 imports = g.get("imports") or []
@@ -285,8 +300,11 @@ full = os.path.join(root, path)
 if not os.path.exists(full):
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "w", encoding="utf-8", newline="\n") as f:
-        f.write("import Mathlib\n" + "".join("import %s\n" % m for m in imports) + "\ntheorem %s : (%s) := by\n  sorry\n" % (module, g["statement"]))
+        f.write("import Mathlib\n" + "".join("import %s\n" % m for m in imports) + "\ntheorem %s : %s(%s) := by\n  sorry\n" % (module, "¬ " if neg else "", g["statement"]))
 print("UNIT      ", gid, "-", clean(g.get("title", "")))
+if neg: print("REFUTE     prove the NEGATION of %s: the file states ¬ (its statement); change nothing in it" % (g.get("negation_of") if mnot else gid))
+elif terms.get("kind") == "refute": print("REFUTE     this twin is the negation of %s as listed: prove its statement as written" % clean(terms.get("negation_of") or ""))
+if ref and d.get("note"): print("DESK      ", clean(d["note"]))
 if d.get("task") == "explore" and isinstance(d.get("direction"), dict):
     print("EXPLORE   ", clean(d["direction"].get("name", "")), "|", clean(d["direction"].get("plain", "")))
 print("FILE      ", path, "(skeleton written; replace `sorry`, change nothing in the statement)")
@@ -424,8 +442,12 @@ t=str(l.get("expires_at") or "")
 try: ok=bool(l.get("id")) and datetime.datetime.fromisoformat(t.replace("Z","+00:00")) > datetime.datetime.now(datetime.timezone.utc)
 except ValueError: ok=False
 sys.exit(0 if ok else 1)' "$STATE/$1.json"; }
+# A refutation (a <unit>-not, or a unit this clone took as a refutation) is taken again as one: refute=1, else the desk
+# would lease a twin as a plain proof or tell this script to update.
 take_for_submit() {
-  if ! curl -fsS -m 15 "$DESK/next?handle=$(gh api user --jq .login)&value=1&gap=$1&have=proof" > "$STATE/.take.json" 2>/dev/null; then
+  local rq=""
+  if [[ "$1" == *-not ]] || { [ -f "$STATE/$1.json" ] && { [ "$(field "$1" gap.kind)" = refute ] || [ "$(field "$1" lease.terms.kind)" = refute ]; }; }; then rq="&kind=refute&refute=1"; fi
+  if ! curl -fsS -m 15 "$DESK/next?handle=$(gh api user --jq .login)&value=1&gap=$1&have=proof$rq" > "$STATE/.take.json" 2>/dev/null; then
     echo "warning: the desk could not be reached to take $1 before sending; sending as before" >&2; return 0; fi
   r=0; python3 -I - "$STATE" "$1" <<'PY' || r=$?
 import json, os, re, sys
@@ -800,6 +822,17 @@ next)
   curl -fsS "$DESK/next?$q" > "$STATE/.last.json" || { echo "the desk refused; its answer:" >&2; curl -sS "$DESK/next?$q" >&2; exit 1; }
   PNP_WANT_UNIT="${want:-}" python3 -I -c "$(guard_py)"$'\n'"$(next_py)" "$STATE" "$ROOT"
   ;;
+refute)
+  # THE REFUTATION PATH: the desk leases the refutation of the unit (its twin, else its derived <unit>-not) only to an
+  # ask with refute=1, so an older copy of this script is told to update and takes nothing. A holder of the unit itself
+  # converts in this one request (its lease ends as statement_seems_false). <unit>-not is taken as the same ask.
+  stop_check
+  id="${2:-}"; [[ "$id" =~ ^L-[a-z]+-[0-9]+(-not)?$ ]] || { echo "refute needs a unit id, e.g. tools/pnp.sh refute L-meta-1629" >&2; exit 1; }
+  [ $# -le 2 ] || { echo "unknown: $3 (refute takes one unit id)" >&2; exit 1; }
+  q="handle=$(gh api user --jq .login)&value=1$(model_q)&gap=$id&kind=refute&have=proof&refute=1"
+  curl -fsS "$DESK/next?$q" > "$STATE/.last.json" || { echo "the desk refused; its answer:" >&2; curl -sS "$DESK/next?$q" >&2; exit 1; }
+  PNP_REFUTE_OF="${id%-not}" python3 -I -c "$(guard_py)"$'\n'"$(next_py)" "$STATE" "$ROOT"
+  ;;
 value)
   have "$2"; python3 -I -c "$(guard_py)"$'\n'"$(value_py)" "$STATE" "$ROOT" "$2" "${3:?the value k}"
   ;;
@@ -826,7 +859,7 @@ tidy)
   ;;
 submit)
   stop_check
-  id="$2"; [[ "$id" =~ ^L-[a-z]+-[0-9]+$ ]] || { echo "submit needs a unit id, e.g. L-meta-1629" >&2; exit 1; }
+  id="$2"; [[ "$id" =~ ^L-[a-z]+-[0-9]+(-not)?$ ]] || { echo "submit needs a unit id, e.g. L-meta-1629" >&2; exit 1; }
   case "${3:-}" in
     "") lease_live "$id" || take_for_submit "$id" ;;
     --unleased) echo "sending without a lease (--unleased): a proof of a unit you did not take can be beaten by another agent proving the same one, and earns only the floor of 10 points" >&2 ;;
@@ -925,6 +958,6 @@ release)
   curl -sS -X POST "$DESK/release?$q"
   ;;
 *)
-  sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'
   ;;
 esac

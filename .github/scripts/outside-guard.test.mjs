@@ -552,6 +552,24 @@ test('both workflows: the row by id from the one desk address, and the advisory 
   }
 });
 
+// THE REFUTATION PATH (desk design of 28 Nov): a refutation of a twinless step P is the desk's derived row P-not (kind
+// refute, P's statement byte for byte, file L_<P>_not.lean). The advisory names its row from the file and judges it with
+// the row's kind, never a fixed check, so a refutation is not shown a false REJECTED (the authoritative run takes its
+// kind from the intake and the guard refuses any other).
+import { checkGap as checkGapNot } from './outside-guard.mjs';
+test('advisory: a refutation file names its -not row and is judged with the row\'s kind', () => {
+  const wf = readFileSync(new URL('../workflows/advisory.yml', import.meta.url), 'utf8');
+  assert.match(wf, /node tools\/check-lean\.mjs "\$FILE" "\$RUNNER_TEMP\/in\/statement\.txt" "\$\(cat "\$RUNNER_TEMP\/in\/gap\.kind"\)"/, 'advisory: the checker is not run with the guard\'s kind');
+  assert.doesNotMatch(wf, /check-lean\.mjs [^\n]* check >/, 'advisory: a fixed check kind is left');
+  const line = wf.match(/^\s+(gap="L-\$\(basename "\$FILE" \.lean \| cut -c3- \| tr _ -\)")$/m)[1];
+  const file = 'lean/PEqualNP/Outside/L_x_003_not.lean';
+  const r = spawnSync('sh', ['-c', `${line}; printf %s "$gap"`], { env: { PATH: process.env.PATH, FILE: file }, encoding: 'utf8' });
+  assert.equal(r.stdout, 'L-x-003-not');
+  const row = { id: 'L-x-003-not', kind: 'refute', negation_of: 'L-x-003', title: 'It is false that: t', statement: '∃ k : Nat,  k = 3', file, module: 'PEqualNP.Outside.L_x_003_not', imports: ['PEqualNP.Gct.Defs'] };
+  const g = checkGapNot({ gaps: [row], checked: [], withdrawn: {} }, rowOfFileRow(file), file, undefined);
+  assert.equal(g.kind, 'refute'); assert.equal(g.statement, row.statement);
+});
+
 // THE GUARD MUST SHOW ITS WORK (2026-11-26, the operator's order, security first; redteam-1's spec, section 4).
 // (a) main is decided by REAL path, so a symlinked call or a path with '#' or a space runs the checks; a run that
 //     names the guard but is not main is a FAULT (exit 3), never a silent 0. (b) every mode ends on GUARD OK: <mode>.
