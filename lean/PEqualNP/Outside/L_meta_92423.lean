@@ -522,7 +522,7 @@ theorem liveBin_agrees {mask goal k p n : Nat} {S : Finset Nat}
       all_goals simp [Nat.testBit_and, Nat.testBit_or, Nat.testBit_xor, hp, hn, ea, eb]
     · exact hag w (dropIf_subset _ _ _ (dropIf_subset _ _ _ hw))
 def forceW {α : Type} (w : Nat) (k : Nat → α) : α :=
-  Nat.rec (k 0) (fun m _ => k (m + 1)) w
+  k w
 theorem forceW_eq {α : Type} (w : Nat) (k : Nat → α) : forceW w k = k w := by
   cases w <;> rfl
 def forceWs (ws : List Nat) (k : List Nat → Bool) : Bool :=
@@ -1534,9 +1534,7 @@ theorem nthBound_mem {bounds : List (Nat × List Nat × Nat × Nat)} {i : Nat} {
     | zero => cases h; exact List.mem_cons_self
     | succ m => exact List.mem_cons_of_mem _ (ih h)
 def forceWP {α : Type} (w : Nat) (k : Nat → α) : α :=
-  match w with
-  | 0 => k 0
-  | m + 1 => k (m + 1)
+  k w
 theorem forceWP_eq {α : Type} (w : Nat) (k : Nat → α) : forceWP w k = k w := by
   cases w <;> rfl
 def forceCons {α : Type} (l : List Nat) (k : List Nat → α) : α :=
